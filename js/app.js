@@ -1,36 +1,19 @@
-/* IT Store Inventory – static site. No build step, no dependencies.
-   Inventory content lives in data/inventory.js. The room layout is the CABINETS list below. */
+/* Room inventory map – static site. No build step, no dependencies.
+   One copy of this script runs every room page (it-store.html, sim-lab-5.html).
+   Room layouts live in js/rooms.js; inventory content lives in data/*.js. */
 (function () {
   'use strict';
 
-  const DATA = window.INVENTORY || { summary: {}, notes: {}, cabinets: {} };
+  const ROOM = window.ROOM;
+  const DATA = window[ROOM.dataVar] || { summary: {}, notes: {}, cabinets: {} };
   const SVGNS = 'http://www.w3.org/2000/svg';
 
-  /* ------------------------------------------------------------------
-     ROOM LAYOUT  (SVG units; map is 980 x 540)
-     All cabinets are the same size (150 x 80). The two on the left wall
-     are the same cabinet turned 90 degrees (80 x 150).
-     To move a cabinet, change its x / y.
-  ------------------------------------------------------------------ */
-  const LONG = 150, SHORT = 80;
-  const CABINETS = [
-    { id: 'HC-10', x: 40,  y: 40,  w: SHORT, h: LONG },
-    { id: 'HC-09', x: 40,  y: 210, w: SHORT, h: LONG },
-    { id: 'HC-06', x: 160, y: 40,  w: LONG,  h: SHORT },
-    { id: 'HC-07', x: 330, y: 40,  w: LONG,  h: SHORT },
-    { id: 'HC-08', x: 500, y: 40,  w: LONG,  h: SHORT },
-    { id: 'LC-01', x: 40,  y: 430, w: LONG,  h: SHORT },
-    { id: 'LC-02', x: 210, y: 430, w: LONG,  h: SHORT },
-    { id: 'LC-03', x: 380, y: 430, w: LONG,  h: SHORT },
-    { id: 'LC-04', x: 550, y: 430, w: LONG,  h: SHORT },
-    { id: 'LC-05', x: 720, y: 430, w: LONG,  h: SHORT },
-  ];
-  const TABLE = { x: 178, y: 170, w: 466, h: 112 };
-  const PROJECTS = [
-    { id: 'PRJ-FINGER', name: 'Finger Prick Simulator', lines: ['Finger Prick', 'Sim.'], x: 198, y: 189, w: 130, h: 74 },
-    { id: 'PRJ-HEEL',   name: 'Heel Prick Simulator',   lines: ['Heel Prick', 'Sim.'],    x: 346, y: 189, w: 130, h: 74 },
-    { id: 'PRJ-SCALP',  name: 'Scalp Block',            lines: ['Scalp', 'Block'],        x: 494, y: 189, w: 130, h: 74 },
-  ];
+  const CABINETS = ROOM.cabinets;
+  const TABLE = ROOM.table || null;
+  const PROJECTS = ROOM.projects || [];
+  const EMPTY_SHORT = ROOM.emptyLabel;      // text on a cabinet with no items
+  const EMPTY_LONG = ROOM.emptyText;
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
   /* ------------------------------------------------------------------ helpers */
   const $ = (s) => document.querySelector(s);
@@ -92,6 +75,7 @@
   const projectCfg = (id) => PROJECTS.find((p) => p.id === id);
   const itemsOf = (id) => DATA.cabinets[id] || [];
   const tagCount = (id) => itemsOf(id).reduce((n, i) => n + i.tags.length, 0);
+  const codeOf = (id) => ((DATA.codes || {})[id]) || '';
   const locLabel = (id) => (projectCfg(id) ? 'Centre table' : id);
 
   /* ------------------------------------------------------------------ search index */
@@ -160,15 +144,16 @@
   }
 
   function buildMap() {
+    map.setAttribute('viewBox', `0 0 ${ROOM.vbW} ${ROOM.vbH}`);
     map.append(
       s('defs', null, s('pattern', { id: 'dots', width: 24, height: 24, patternUnits: 'userSpaceOnUse' }, s('circle', { class: 'dotp', cx: 2, cy: 2, r: 1.2 }))),
-      s('rect', { class: 'room', x: 10, y: 10, width: 890, height: 520, rx: 22 }),
-      s('rect', { class: 'roomDots', x: 10, y: 10, width: 890, height: 520, rx: 22 }),
-      Object.assign(s('text', { class: 'floorLabel', x: 970 - 14, y: 524 - 8, 'text-anchor': 'end' }), { textContent: '' })
+      s('rect', { class: 'room', x: 10, y: 10, width: ROOM.vbW - 20, height: ROOM.vbH - 20, rx: 22 }),
+      s('rect', { class: 'roomDots', x: 10, y: 10, width: ROOM.vbW - 20, height: ROOM.vbH - 20, rx: 22 }),
+      ...(ROOM.floorLabel ? [Object.assign(s('text', { class: 'floorLabel', x: ROOM.vbW / 2, y: ROOM.floorLabelY, 'text-anchor': 'middle' }), { textContent: ROOM.floorLabel })] : [])
     );
 
-    // centre table
-    map.append(
+    // centre table (only rooms that have one)
+    if (TABLE) map.append(
       s('rect', { class: 'tableTop', x: TABLE.x, y: TABLE.y, width: TABLE.w, height: TABLE.h, rx: 18 })
     );
 
@@ -193,8 +178,8 @@
       const n = itemsOf(c.id).length;
       const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
       const g = s('g', { class: 'cab' + (n ? '' : ' empty'), tabindex: 0, role: 'button', 'data-loc': c.id,
-          'aria-label': `Cabinet ${c.id}, ${n ? plural(n, 'item') : 'no list yet'}` },
-        s('title', null, `${c.id} – ${n ? plural(n, 'item') : 'no list added yet'}`),
+          'aria-label': `Cabinet ${c.id}, ${n ? plural(n, 'item') : EMPTY_SHORT.toLowerCase()}` },
+        s('title', null, `${c.id} – ${n ? plural(n, 'item') : EMPTY_SHORT.toLowerCase()}`),
         s('rect', { class: 'hitbox', x: c.x, y: c.y, width: c.w, height: c.h }),
         s('g', { class: 'lift', style: '--d:' + (order++) },
           s('rect', { class: 'shape', x: c.x, y: c.y, width: c.w, height: c.h, rx: 14 }),
@@ -202,7 +187,7 @@
           s('g', { class: 'cabIcon', transform: `translate(${c.x + 10} ${c.y + 10}) scale(.7)` },
             s('rect', { x: 2, y: 2, width: 20, height: 20, rx: 3.5 }), s('path', { d: 'M2 12h20M9.5 7h5M9.5 17h5' })),
           Object.assign(s('text', { class: 'name', x: cx, y: cy - 2 }), { textContent: c.id }),
-          Object.assign(s('text', { class: 'count', x: cx, y: cy + 20 }), { textContent: n ? plural(n, 'item') : 'no list yet' }),
+          Object.assign(s('text', { class: 'count', x: cx, y: cy + 20 }), { textContent: n ? plural(n, 'item') : EMPTY_SHORT }),
           pinFor(c.x + c.w - 6, c.y + 6)));
       activate(g, () => openCabinet(c.id));
       map.append(g);
@@ -247,7 +232,7 @@
 
   /* ------------------------------------------------------------------ search panel */
   const input = $('#q'), clearBtn = $('#clear'), resultsEl = $('#results');
-  const EXAMPLES = ['HDMI', 'monitor', 'camera', 'F-72695', 'markers', 'projector', 'amplifier'];
+  const EXAMPLES = ROOM.examples || [];
 
   function renderResults() {
     resultsEl.replaceChildren();
@@ -271,7 +256,7 @@
     resultsEl.append(h('div', { class: 'banner ok' }, h('span', { class: 'ic' }, ico('check')),
       h('div', null, h('b', null, real ? 'Yes, we have it' : 'Cabinet found'),
         real ? `${plural(real, 'match')} in ${plural(byLoc.size, 'location')}. See the highlighted spots on the map.`
-             : 'That cabinet has no list yet.')));
+             : EMPTY_LONG)));
 
     byLoc.forEach((entries, loc) => {
       const group = h('div', { class: 'group', 'data-loc': loc, style: '--i:' + resultsEl.children.length });
@@ -300,7 +285,7 @@
           group.append(h('div', { class: 'hit' }, h('div', { class: 'nm' }, hl(e.name, tokens)),
             h('div', { class: 'meta' }, 'In-house innovation project on the centre table')));
         } else {
-          group.append(h('div', { class: 'hit' }, h('span', { class: 'helper' }, 'No inventory list has been added for this cabinet yet.')));
+          group.append(h('div', { class: 'hit' }, h('span', { class: 'helper' }, EMPTY_LONG)));
         }
       });
       resultsEl.append(group);
@@ -337,12 +322,12 @@
     const notes = (DATA.notes || {})[id] || [];
     const head = h('div', { class: 'mHead' },
       h('h2', { id: 'modalTitle' }, id),
-      h('p', null, items.length ? `${plural(items.length, 'item')} · ${plural(tagCount(id), 'tag')}` : 'No list added yet'),
+      h('p', null, [codeOf(id), items.length ? `${plural(items.length, 'item')} · ${plural(tagCount(id), 'tag')}` : cap(EMPTY_SHORT)].filter(Boolean).join(' · ')),
       closeBtn());
     const scroll = h('div', { class: 'mScroll' });
     notes.forEach((n) => scroll.append(h('div', { class: 'note' }, ico('pin'), h('span', null, n.charAt(0).toUpperCase() + n.slice(1)))));
     if (!items.length) {
-      scroll.append(h('div', { class: 'emptyState' }, 'No inventory list has been added for this cabinet yet.'));
+      scroll.append(h('div', { class: 'emptyState' }, EMPTY_LONG));
     } else {
       const tbody = h('tbody');
       items.forEach((it, idx) => {
@@ -393,18 +378,18 @@
       tbody.append(h('tr', { tabindex: 0, onclick: () => { setTab('map'); openCabinet(id, []); },
           onkeydown: (e) => { if (e.key === 'Enter') { setTab('map'); openCabinet(id, []); } } },
         h('td', null, h('b', null, id)),
-        n ? h('td', { class: 'barCell' }, String(n), h('span', { class: 'bar' }, h('i', { style: '--w:' + Math.round(n / maxN * 100) + '%' }))) : h('td', { class: 'pend' }, 'no list yet'),
+        n ? h('td', { class: 'barCell' }, String(n), h('span', { class: 'bar' }, h('i', { style: '--w:' + Math.round(n / maxN * 100) + '%' }))) : h('td', { class: 'pend' }, EMPTY_SHORT),
         n ? h('td', null, tagCount(id)) : h('td', { class: 'pend' }, '—')));
     });
     tbody.append(h('tr', { class: 'total' }, h('td', null, 'TOTAL'), h('td', null, totalItems), h('td', null, totalTags)));
 
     info.replaceChildren(
-      h('div', { class: 'infoHead' }, h('span', { class: 'hIc' }, ico('clipboard')), h('div', null, h('h2', null, 'Inventory Summary'), h('p', null, 'IT Store · cabinets, rules and totals'))),
+      h('div', { class: 'infoHead' }, h('span', { class: 'hIc' }, ico('clipboard')), h('div', null, h('h2', null, 'Inventory Summary'), h('p', null, ROOM.name + ' · cabinets' + ((sum.rules || []).length ? ', rules' : '') + ' and totals'))),
       h('section', null, h('dl', { class: 'kv' },
         h('dt', null, 'Date of Inventory Management'), h('dd', null, sum.date || '—'),
-        h('dt', null, 'Inventory Managed By'), h('dd', null, sum.managedBy || '—'))),
-      h('section', null, h('h3', null, 'Rules'),
-        h('ol', { class: 'rules' }, (sum.rules || []).map((r) => h('li', null, r)))),
+        sum.managedBy ? [h('dt', null, 'Inventory Managed By'), h('dd', null, sum.managedBy)] : null)),
+      (sum.rules || []).length ? h('section', null, h('h3', null, 'Rules'),
+        h('ol', { class: 'rules' }, sum.rules.map((r) => h('li', null, r)))) : null,
       h('section', null, h('h3', null, 'Shelf Overview'),
         h('table', { class: 'sum' },
           h('thead', null, h('tr', null, ['Shelf', 'Items', 'Total Tags'].map((x) => h('th', null, x)))), tbody),
@@ -474,8 +459,9 @@
     buildMap();
     buildInfo();
     buildKpis();
-    $('#foot').textContent = DATA.summary && DATA.summary.date
-      ? `Inventory managed on ${DATA.summary.date} by ${DATA.summary.managedBy}` : '';
+    const sm = DATA.summary || {};
+    $('#foot').textContent = sm.date
+      ? (sm.managedBy ? `Inventory managed on ${sm.date} by ${sm.managedBy}` : `Inventory last updated on ${sm.date}`) : '';
 
     document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
     window.addEventListener('resize', moveIndicator);
